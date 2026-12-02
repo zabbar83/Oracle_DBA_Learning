@@ -1,0 +1,836 @@
+# Oracle DBA – Essential Data Dictionary Views & SQL Queries
+## Oracle AI Database 26ai | SYSDBA Practical Reference
+
+**Purpose:** Database Administration, User Management, Tablespace Management, Datafile Monitoring, Privilege Management, Storage Monitoring এবং Session Monitoring।
+
+---
+
+# 1. Database & Container Information
+
+### 1.1 Current Container
+```sql
+SHOW CON_NAME;
+```
+
+### 1.2 All PDB Information
+```sql
+SHOW PDBS;
+```
+
+### 1.3 Database Information
+```sql
+SELECT
+    NAME,
+    DBID,
+    CREATED,
+    OPEN_MODE,
+    DATABASE_ROLE
+FROM V$DATABASE;
+```
+
+### 1.4 Instance Information
+```sql
+SELECT
+    INSTANCE_NAME,
+    HOST_NAME,
+    VERSION,
+    STATUS,
+    DATABASE_STATUS,
+    STARTUP_TIME
+FROM V$INSTANCE;
+```
+
+### 1.5 Database Version
+```sql
+SELECT * FROM V$VERSION;
+```
+
+---
+
+# 2. User Management
+
+### 2.1 DBA_USERS – All Database Users
+```sql
+SELECT
+    USERNAME,
+    USER_ID,
+    ACCOUNT_STATUS,
+    DEFAULT_TABLESPACE,
+    TEMPORARY_TABLESPACE,
+    CREATED,
+    PROFILE
+FROM DBA_USERS
+ORDER BY USERNAME;
+```
+
+### 2.2 USER_USERS – Current User Information
+```sql
+SELECT * FROM USER_USERS;
+```
+
+### 2.3 DBA_USERS – Specific User
+```sql
+SELECT *
+FROM DBA_USERS
+WHERE USERNAME = 'CURRENCY';
+```
+
+### 2.4 DBA_PROFILES – Password & Resource Policies
+```sql
+SELECT
+    PROFILE,
+    RESOURCE_NAME,
+    RESOURCE_TYPE,
+    LIMIT
+FROM DBA_PROFILES
+ORDER BY PROFILE, RESOURCE_NAME;
+```
+
+### 2.5 DBA_USERS – Locked Users
+```sql
+SELECT
+    USERNAME,
+    ACCOUNT_STATUS,
+    LOCK_DATE
+FROM DBA_USERS
+WHERE ACCOUNT_STATUS LIKE '%LOCKED%';
+```
+
+### 2.6 DBA_USERS – Expired Users
+```sql
+SELECT
+    USERNAME,
+    ACCOUNT_STATUS,
+    EXPIRY_DATE
+FROM DBA_USERS
+WHERE ACCOUNT_STATUS LIKE '%EXPIRED%';
+```
+
+---
+
+# 3. Tablespace Management
+
+### 3.1 DBA_TABLESPACES – All Tablespaces
+```sql
+SELECT
+    TABLESPACE_NAME,
+    BLOCK_SIZE,
+    STATUS,
+    CONTENTS,
+    LOGGING,
+    BIGFILE,
+    EXTENT_MANAGEMENT,
+    SEGMENT_SPACE_MANAGEMENT
+FROM DBA_TABLESPACES
+ORDER BY TABLESPACE_NAME;
+```
+
+### 3.2 DBA_TABLESPACES – Specific Tablespace
+```sql
+SELECT *
+FROM DBA_TABLESPACES
+WHERE TABLESPACE_NAME = 'APP_DATA';
+```
+
+### 3.3 DBA_DATA_FILES – All Datafiles
+```sql
+SELECT
+    FILE_ID,
+    FILE_NAME,
+    TABLESPACE_NAME,
+    ROUND(BYTES/1024/1024,2) AS SIZE_MB,
+    AUTOEXTENSIBLE,
+    ROUND(MAXBYTES/1024/1024,2) AS MAX_SIZE_MB
+FROM DBA_DATA_FILES
+ORDER BY TABLESPACE_NAME;
+```
+
+### 3.4 DBA_TEMP_FILES – Temporary Datafiles
+```sql
+SELECT
+    FILE_ID,
+    FILE_NAME,
+    TABLESPACE_NAME,
+    ROUND(BYTES/1024/1024,2) AS SIZE_MB,
+    AUTOEXTENSIBLE,
+    ROUND(MAXBYTES/1024/1024,2) AS MAX_SIZE_MB
+FROM DBA_TEMP_FILES;
+```
+
+### 3.5 DBA_TS_QUOTAS – User Tablespace Quota
+```sql
+SELECT
+    USERNAME,
+    TABLESPACE_NAME,
+    BYTES,
+    MAX_BYTES,
+    BLOCKS,
+    MAX_BLOCKS
+FROM DBA_TS_QUOTAS
+ORDER BY USERNAME;
+```
+
+### 3.6 Specific User Quota
+```sql
+SELECT *
+FROM DBA_TS_QUOTAS
+WHERE USERNAME = 'CURRENCY';
+```
+
+### 3.7 DBA_FREE_SPACE – Free Space
+```sql
+SELECT
+    TABLESPACE_NAME,
+    ROUND(SUM(BYTES)/1024/1024,2) AS FREE_MB
+FROM DBA_FREE_SPACE
+GROUP BY TABLESPACE_NAME
+ORDER BY TABLESPACE_NAME;
+```
+
+### 3.8 Tablespace Total, Used & Free Space
+```sql
+SELECT
+    D.TABLESPACE_NAME,
+    ROUND(D.TOTAL_MB,2) AS TOTAL_MB,
+    ROUND(NVL(F.FREE_MB,0),2) AS FREE_MB,
+    ROUND(D.TOTAL_MB-NVL(F.FREE_MB,0),2) AS USED_MB
+FROM
+(
+    SELECT
+        TABLESPACE_NAME,
+        SUM(BYTES)/1024/1024 AS TOTAL_MB
+    FROM DBA_DATA_FILES
+    GROUP BY TABLESPACE_NAME
+) D
+LEFT JOIN
+(
+    SELECT
+        TABLESPACE_NAME,
+        SUM(BYTES)/1024/1024 AS FREE_MB
+    FROM DBA_FREE_SPACE
+    GROUP BY TABLESPACE_NAME
+) F
+ON D.TABLESPACE_NAME = F.TABLESPACE_NAME
+ORDER BY D.TABLESPACE_NAME;
+```
+
+Note: এটি বর্তমান Datafile Allocation-এর মধ্যে Free Space দেখায়। Autoextend-এর অতিরিক্ত সম্ভাব্য Storage এতে যোগ হয় না।
+
+---
+
+# 4. Segment & Storage Management
+
+### 4.1 DBA_SEGMENTS – All Segments
+```sql
+SELECT
+    OWNER,
+    SEGMENT_NAME,
+    SEGMENT_TYPE,
+    TABLESPACE_NAME,
+    BYTES,
+    ROUND(BYTES/1024/1024,2) AS SIZE_MB
+FROM DBA_SEGMENTS
+ORDER BY BYTES DESC;
+```
+
+### 4.2 Specific User Segments
+```sql
+SELECT
+    OWNER,
+    SEGMENT_NAME,
+    SEGMENT_TYPE,
+    TABLESPACE_NAME,
+    ROUND(BYTES/1024/1024,2) AS SIZE_MB
+FROM DBA_SEGMENTS
+WHERE OWNER = 'CURRENCY'
+ORDER BY SIZE_MB DESC;
+```
+
+### 4.3 Largest Database Segments
+```sql
+SELECT *
+FROM
+(
+    SELECT
+        OWNER,
+        SEGMENT_NAME,
+        SEGMENT_TYPE,
+        TABLESPACE_NAME,
+        ROUND(BYTES/1024/1024,2) AS SIZE_MB
+    FROM DBA_SEGMENTS
+    ORDER BY BYTES DESC
+)
+WHERE ROWNUM <= 10;
+```
+
+### 4.4 DBA_EXTENTS – Segment Extents
+```sql
+SELECT
+    OWNER,
+    SEGMENT_NAME,
+    SEGMENT_TYPE,
+    TABLESPACE_NAME,
+    FILE_ID,
+    BLOCK_ID,
+    BLOCKS,
+    BYTES
+FROM DBA_EXTENTS
+ORDER BY OWNER, SEGMENT_NAME;
+```
+
+### 4.5 Specific User Extents
+```sql
+SELECT *
+FROM DBA_EXTENTS
+WHERE OWNER = 'CURRENCY';
+```
+
+---
+
+# 5. Table & Column Management
+
+### 5.1 DBA_TABLES – All Tables
+```sql
+SELECT
+    OWNER,
+    TABLE_NAME,
+    TABLESPACE_NAME,
+    NUM_ROWS,
+    BLOCKS,
+    STATUS,
+    LAST_ANALYZED
+FROM DBA_TABLES
+ORDER BY OWNER, TABLE_NAME;
+```
+
+### 5.2 Specific User Tables
+```sql
+SELECT *
+FROM DBA_TABLES
+WHERE OWNER = 'CURRENCY';
+```
+
+### 5.3 DBA_TAB_COLUMNS – Table Columns
+```sql
+SELECT
+    OWNER,
+    TABLE_NAME,
+    COLUMN_NAME,
+    DATA_TYPE,
+    DATA_LENGTH,
+    DATA_PRECISION,
+    DATA_SCALE,
+    NULLABLE
+FROM DBA_TAB_COLUMNS
+WHERE OWNER = 'CURRENCY'
+ORDER BY TABLE_NAME, COLUMN_ID;
+```
+
+### 5.4 Specific Table Columns
+```sql
+SELECT
+    COLUMN_ID,
+    COLUMN_NAME,
+    DATA_TYPE,
+    DATA_LENGTH,
+    NULLABLE
+FROM DBA_TAB_COLUMNS
+WHERE OWNER = 'CURRENCY'
+AND TABLE_NAME = 'EMPLOYEES'
+ORDER BY COLUMN_ID;
+```
+
+### 5.5 DBA_TAB_COMMENTS – Table Comments
+```sql
+SELECT
+    OWNER,
+    TABLE_NAME,
+    COMMENTS
+FROM DBA_TAB_COMMENTS
+WHERE OWNER = 'CURRENCY';
+```
+
+---
+
+# 6. Constraint Management
+
+### 6.1 DBA_CONSTRAINTS – All Constraints
+```sql
+SELECT
+    OWNER,
+    CONSTRAINT_NAME,
+    TABLE_NAME,
+    CONSTRAINT_TYPE,
+    STATUS,
+    VALIDATED
+FROM DBA_CONSTRAINTS
+ORDER BY OWNER, TABLE_NAME;
+```
+
+### 6.2 Specific Table Constraints
+```sql
+SELECT *
+FROM DBA_CONSTRAINTS
+WHERE OWNER = 'CURRENCY'
+AND TABLE_NAME = 'EMPLOYEES';
+```
+
+Constraint Types:
+- P = Primary Key
+- R = Foreign Key
+- U = Unique
+- C = Check / Not Null
+
+### 6.3 DBA_CONS_COLUMNS – Constraint Columns
+```sql
+SELECT
+    OWNER,
+    CONSTRAINT_NAME,
+    TABLE_NAME,
+    COLUMN_NAME,
+    POSITION
+FROM DBA_CONS_COLUMNS
+WHERE OWNER = 'CURRENCY'
+ORDER BY TABLE_NAME, CONSTRAINT_NAME;
+```
+
+---
+
+# 7. Index Management
+
+### 7.1 DBA_INDEXES – All Indexes
+```sql
+SELECT
+    OWNER,
+    INDEX_NAME,
+    TABLE_NAME,
+    INDEX_TYPE,
+    TABLESPACE_NAME,
+    STATUS,
+    UNIQUENESS
+FROM DBA_INDEXES
+ORDER BY OWNER, TABLE_NAME;
+```
+
+### 7.2 Specific User Indexes
+```sql
+SELECT *
+FROM DBA_INDEXES
+WHERE OWNER = 'CURRENCY';
+```
+
+### 7.3 DBA_IND_COLUMNS – Index Columns
+```sql
+SELECT
+    INDEX_OWNER,
+    INDEX_NAME,
+    TABLE_OWNER,
+    TABLE_NAME,
+    COLUMN_NAME,
+    COLUMN_POSITION
+FROM DBA_IND_COLUMNS
+WHERE TABLE_OWNER = 'CURRENCY'
+ORDER BY TABLE_NAME, INDEX_NAME, COLUMN_POSITION;
+```
+
+---
+
+# 8. Privilege & Role Management
+
+### 8.1 DBA_SYS_PRIVS – System Privileges
+```sql
+SELECT
+    GRANTEE,
+    PRIVILEGE,
+    ADMIN_OPTION
+FROM DBA_SYS_PRIVS
+ORDER BY GRANTEE, PRIVILEGE;
+```
+
+### 8.2 Specific User System Privileges
+```sql
+SELECT *
+FROM DBA_SYS_PRIVS
+WHERE GRANTEE = 'CURRENCY';
+```
+
+### 8.3 DBA_ROLE_PRIVS – User Roles
+```sql
+SELECT
+    GRANTEE,
+    GRANTED_ROLE,
+    ADMIN_OPTION,
+    DEFAULT_ROLE
+FROM DBA_ROLE_PRIVS
+ORDER BY GRANTEE;
+```
+
+### 8.4 DBA_TAB_PRIVS – Object Privileges
+```sql
+SELECT
+    GRANTEE,
+    OWNER,
+    TABLE_NAME,
+    PRIVILEGE,
+    GRANTABLE
+FROM DBA_TAB_PRIVS
+ORDER BY GRANTEE, OWNER, TABLE_NAME;
+```
+
+### 8.5 DBA_ROLES – All Roles
+```sql
+SELECT *
+FROM DBA_ROLES
+ORDER BY ROLE;
+```
+
+### 8.6 DBA_ROLE_PRIVS – Role Hierarchy
+```sql
+SELECT *
+FROM DBA_ROLE_PRIVS
+WHERE GRANTEE = 'CONNECT';
+```
+
+### 8.7 DBA_COL_PRIVS – Column-Level Privileges
+```sql
+SELECT
+    GRANTEE,
+    OWNER,
+    TABLE_NAME,
+    COLUMN_NAME,
+    PRIVILEGE
+FROM DBA_COL_PRIVS
+ORDER BY GRANTEE, TABLE_NAME;
+```
+
+---
+
+# 9. Schema Objects Management
+
+### 9.1 DBA_OBJECTS – All Objects
+```sql
+SELECT
+    OWNER,
+    OBJECT_NAME,
+    SUBOBJECT_NAME,
+    OBJECT_TYPE,
+    STATUS,
+    CREATED,
+    LAST_DDL_TIME
+FROM DBA_OBJECTS
+ORDER BY OWNER, OBJECT_TYPE;
+```
+
+### 9.2 Invalid Objects
+```sql
+SELECT
+    OWNER,
+    OBJECT_NAME,
+    OBJECT_TYPE,
+    STATUS
+FROM DBA_OBJECTS
+WHERE STATUS = 'INVALID'
+ORDER BY OWNER;
+```
+
+### 9.3 Object Count by Type
+```sql
+SELECT
+    OWNER,
+    OBJECT_TYPE,
+    COUNT(*) AS TOTAL_OBJECTS
+FROM DBA_OBJECTS
+GROUP BY OWNER, OBJECT_TYPE
+ORDER BY OWNER, OBJECT_TYPE;
+```
+
+### 9.4 DBA_VIEWS – All Views
+```sql
+SELECT
+    OWNER,
+    VIEW_NAME,
+    TEXT_LENGTH
+FROM DBA_VIEWS
+ORDER BY OWNER, VIEW_NAME;
+```
+
+### 9.5 DBA_SEQUENCES – All Sequences
+```sql
+SELECT
+    SEQUENCE_OWNER,
+    SEQUENCE_NAME,
+    MIN_VALUE,
+    MAX_VALUE,
+    INCREMENT_BY,
+    CACHE_SIZE,
+    LAST_NUMBER
+FROM DBA_SEQUENCES
+ORDER BY SEQUENCE_OWNER;
+```
+
+---
+
+# 10. Session & Lock Monitoring
+
+### 10.1 V$SESSION – Active Sessions
+```sql
+SELECT
+    SID,
+    SERIAL#,
+    USERNAME,
+    STATUS,
+    MACHINE,
+    PROGRAM,
+    SQL_ID,
+    EVENT
+FROM V$SESSION
+WHERE USERNAME IS NOT NULL
+ORDER BY STATUS;
+```
+
+### 10.2 Current Active Sessions
+```sql
+SELECT
+    SID,
+    SERIAL#,
+    USERNAME,
+    STATUS,
+    SQL_ID,
+    EVENT
+FROM V$SESSION
+WHERE STATUS = 'ACTIVE'
+AND USERNAME IS NOT NULL;
+```
+
+### 10.3 V$LOCK – Database Locks
+```sql
+SELECT
+    SID,
+    TYPE,
+    ID1,
+    ID2,
+    LMODE,
+    REQUEST,
+    BLOCK
+FROM V$LOCK
+ORDER BY SID;
+```
+
+### 10.4 Blocking Sessions
+```sql
+SELECT
+    SID,
+    SERIAL#,
+    USERNAME,
+    BLOCKING_SESSION,
+    EVENT,
+    SQL_ID
+FROM V$SESSION
+WHERE BLOCKING_SESSION IS NOT NULL;
+```
+
+### 10.5 DBA_BLOCKERS
+```sql
+SELECT * FROM DBA_BLOCKERS;
+```
+
+### 10.6 DBA_WAITERS
+```sql
+SELECT * FROM DBA_WAITERS;
+```
+
+---
+
+# 11. Datafile & Database Storage Monitoring
+
+### 11.1 V$DATAFILE – Datafile Information
+```sql
+SELECT
+    FILE#,
+    NAME,
+    STATUS,
+    ENABLED,
+    BYTES
+FROM V$DATAFILE;
+```
+
+### 11.2 V$TEMPFILE – Tempfile Information
+```sql
+SELECT
+    FILE#,
+    NAME,
+    STATUS,
+    BYTES
+FROM V$TEMPFILE;
+```
+
+### 11.3 V$LOG – Redo Log Information
+```sql
+SELECT
+    GROUP#,
+    THREAD#,
+    SEQUENCE#,
+    BYTES,
+    MEMBERS,
+    STATUS
+FROM V$LOG;
+```
+
+### 11.4 V$LOGFILE – Redo Log File Location
+```sql
+SELECT
+    GROUP#,
+    MEMBER,
+    TYPE,
+    STATUS
+FROM V$LOGFILE;
+```
+
+### 11.5 V$CONTROLFILE – Control File Location
+```sql
+SELECT
+    NAME,
+    STATUS,
+    IS_RECOVERY_DEST_FILE
+FROM V$CONTROLFILE;
+```
+
+### 11.6 V$PARAMETER – Important Database Parameters
+```sql
+SELECT
+    NAME,
+    VALUE,
+    ISDEFAULT,
+    ISMODIFIED
+FROM V$PARAMETER
+WHERE NAME IN
+(
+    'db_name',
+    'db_unique_name',
+    'db_block_size',
+    'db_create_file_dest',
+    'control_files',
+    'sga_target',
+    'pga_aggregate_target',
+    'processes'
+);
+```
+
+---
+
+# 12. Backup & Recovery Monitoring
+
+### 12.1 V$RMAN_BACKUP_JOB_DETAILS
+```sql
+SELECT
+    SESSION_KEY,
+    INPUT_TYPE,
+    STATUS,
+    START_TIME,
+    END_TIME,
+    OUTPUT_BYTES_DISPLAY,
+    TIME_TAKEN_DISPLAY
+FROM V$RMAN_BACKUP_JOB_DETAILS
+ORDER BY START_TIME DESC;
+```
+
+### 12.2 V$RECOVERY_FILE_DEST
+```sql
+SELECT
+    NAME,
+    SPACE_LIMIT,
+    SPACE_USED,
+    SPACE_RECLAIMABLE,
+    NUMBER_OF_FILES
+FROM V$RECOVERY_FILE_DEST;
+```
+
+### 12.3 V$ARCHIVE_DEST_STATUS
+```sql
+SELECT
+    DEST_ID,
+    STATUS,
+    TYPE,
+    DESTINATION,
+    ERROR
+FROM V$ARCHIVE_DEST_STATUS;
+```
+
+---
+
+# 13. Important DBA Commands
+
+### Switch Container
+```sql
+ALTER SESSION SET CONTAINER = FREEPDB1;
+```
+
+### Check Current User
+```sql
+SHOW USER;
+```
+
+### Check Current Container
+```sql
+SHOW CON_NAME;
+```
+
+### Check PDB Status
+```sql
+SHOW PDBS;
+```
+
+### Check Database Status
+```sql
+SELECT STATUS FROM V$INSTANCE;
+```
+
+### Check Current User's Tables
+```sql
+SELECT TABLE_NAME FROM USER_TABLES;
+```
+
+### Check Current User's Objects
+```sql
+SELECT OBJECT_NAME, OBJECT_TYPE, STATUS
+FROM USER_OBJECTS;
+```
+
+### Check Current User's Privileges
+```sql
+SELECT * FROM USER_SYS_PRIVS;
+```
+
+---
+
+# 14. Important Notes for SYSDBA
+
+1. `DBA_*` Views সাধারণত বর্তমান Container-এর Database Objects ও Metadata দেখায়।
+2. `V$*` Views Database Instance-এর Dynamic Performance Information দেখায়।
+3. `CDB_*` Views CDB-এর বিভিন্ন Container-এর Information দেখার জন্য ব্যবহৃত হয়, প্রয়োজনীয় Common Container Access ও Privileges সাপেক্ষে।
+4. SYSDBA দিয়ে Login করার পর User বা Tablespace Check করার আগে সঠিক Container নির্বাচন করবে।
+5. এই Document-এর `CURRENCY` এবং `EMPLOYEES` নামগুলো Example হিসেবে ব্যবহার করা হয়েছে। নিজের Username ও Table Name অনুযায়ী পরিবর্তন করবে।
+6. `DBA_TABLES.NUM_ROWS` এবং কিছু Storage Statistics সর্বশেষ Statistics Collection-এর উপর নির্ভর করে; এগুলো সবসময় Real-time Row Count নয়।
+7. Backup ও Recovery সংক্রান্ত Views-এর Output দেখতে সংশ্লিষ্ট Feature ব্যবহার ও Configuration করা থাকতে হবে।
+
+**Recommended workflow:**
+
+```sql
+sqlplus / as sysdba
+
+SHOW CON_NAME;
+
+ALTER SESSION SET CONTAINER = FREEPDB1;
+
+SELECT * FROM DBA_USERS;
+
+SELECT * FROM DBA_TABLESPACES;
+
+SELECT * FROM DBA_DATA_FILES;
+
+SELECT * FROM DBA_TS_QUOTAS;
+
+SELECT * FROM DBA_SEGMENTS;
+```
+
+**Learning Goal:** এই Queries নিয়মিত Practice করলে Oracle User Administration, Storage Management, Security, Performance Monitoring এবং Backup Monitoring-এর মৌলিক DBA কাজগুলো করতে পারবে।

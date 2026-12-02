@@ -1,0 +1,364 @@
+Oracle Database: Roles and Privileges কী এবং কীভাবে কাজ করে?
+Oracle Database-এ Roles এবং Privileges হলো Database Security ও User Access Management-এর অত্যন্ত গুরুত্বপূর্ণ দুটি বিষয়।
+
+একজন DBA হিসেবে তোমাকে জানতে হবে:
+- কোন User Database-এ Login করতে পারবে।
+- কোন User Table তৈরি করতে পারবে।
+- কোন User অন্যের Table দেখতে পারবে।
+- কোন User Data Insert, Update বা Delete করতে পারবে।
+- কোন User Database-এর সব User দেখতে পারবে।
+- কোন User Database-এর গুরুত্বপূর্ণ কাজ করতে পারবে।
+এসব নিয়ন্ত্রণ করার জন্য Oracle-এ Roles এবং Privileges ব্যবহার করা হয়।
+
+চলো বাস্তব উদাহরণ দিয়ে শুরু করি।
+1. Privileges কী?
+Privilege মানে হলো কোনো User-কে Database-এর নির্দিষ্ট একটি কাজ করার অনুমতি দেওয়া।
+
+মনে করো, তোমার Database-এ তিনজন User আছে:
+User	কাজ
+ZABBAR	Database Administrator
+RAHIM	SQL Developer
+KARIM	Report Developer
+
+এখন তুমি চাও:
+- ZABBAR Database Manage করবে।
+- RAHIM Table তৈরি ও Data Insert/Update করবে।
+- KARIM শুধু Data দেখতে পারবে।
+তাহলে প্রত্যেক User-কে আলাদা আলাদা Permission দিতে হবে। এই Permission-ই হলো Privilege।
+
+Oracle-এ Privileges প্রধানত দুই ধরনের।
+Privileges
+1. System Privileges
+
+Database-level কাজ করার অনুমতি।
+
+
+2. Object Privileges
+
+নির্দিষ্ট Table, View বা অন্য Object-এর উপর কাজ করার অনুমতি।
+
+
+
+
+2. System Privileges কী?
+System Privileges হলো Database-এর মধ্যে নির্দিষ্ট ধরনের কাজ করার অনুমতি।
+
+যেমন:
+System Privilege	কাজ
+CREATE SESSION	Database-এ Login করা
+CREATE TABLE	Table তৈরি করা
+CREATE VIEW	View তৈরি করা
+CREATE SEQUENCE	Sequence তৈরি করা
+CREATE PROCEDURE	Procedure তৈরি করা
+CREATE USER	নতুন User তৈরি করা
+ALTER USER	User পরিবর্তন করা
+DROP USER	User Delete করা
+CREATE TABLESPACE	Tablespace তৈরি করা
+ALTER DATABASE	Database পরিবর্তন করা
+
+বাস্তব SQL Example:
+
+প্রথমে SYS User দিয়ে Login করো।
+CREATE USER rahim IDENTIFIED BY rahim123;
+
+
+এখন Rahim-কে Database-এ Login করার Permission দাও।
+GRANT CREATE SESSION TO rahim;
+
+
+Rahim-কে Table তৈরি করার Permission দাও।
+GRANT CREATE TABLE TO rahim;
+
+
+এখন Rahim Login করতে পারবে এবং Table তৈরি করতে পারবে।
+
+কিন্তু সে অন্য User তৈরি করতে পারবে না। কারণ তাকে CREATE USER Privilege দেওয়া হয়নি।
+
+আরেকটি উদাহরণ:
+GRANT CREATE USER TO rahim;
+
+
+এখন Rahim অন্য User তৈরি করার Permission পাবে।
+
+মনে রাখবে: CREATE TABLE Privilege থাকলেও Table তৈরি করতে পর্যাপ্ত Tablespace quota থাকতে হবে।
+3. Object Privileges কী?
+Object Privileges হলো Database-এর নির্দিষ্ট কোনো Object-এর উপর কাজ করার অনুমতি।
+
+ধরো, তোমার Database-এ একটি Table আছে:
+CREATE TABLE employees (
+    employee_id NUMBER,
+    employee_name VARCHAR2(100),
+    salary NUMBER
+);
+
+
+এই Table তৈরি করেছে ZABBAR User।
+
+এখন তুমি চাও KARIM শুধু এই Table-এর Data দেখতে পারবে, কিন্তু Insert, Update বা Delete করতে পারবে না।
+
+তাহলে:
+GRANT SELECT ON employees TO karim;
+
+
+এখন Karim নিচের Query চালাতে পারবে:
+SELECT * FROM zabbar.employees;
+
+
+কিন্তু নিচের Query চালাতে পারবে না:
+DELETE FROM zabbar.employees;
+
+
+কারণ তাকে DELETE Privilege দেওয়া হয়নি।
+
+Object Privileges-এর গুরুত্বপূর্ণ তালিকা:
+Privilege	কাজ
+SELECT	Data দেখতে পারবে
+INSERT	নতুন Data Insert করতে পারবে
+UPDATE	Data Update করতে পারবে
+DELETE	Data Delete করতে পারবে
+ALTER	Table Structure পরিবর্তন করতে পারবে
+INDEX	Index তৈরি করতে পারবে
+REFERENCES	অন্য Table-এর Foreign Key Reference করতে পারবে
+EXECUTE	Procedure বা Function Execute করতে পারবে
+
+একাধিক Privilege একসঙ্গে দিতে পারো:
+GRANT SELECT, INSERT, UPDATE
+ON employees
+TO karim;
+
+
+এখন Karim SELECT, INSERT এবং UPDATE করতে পারবে।
+
+কিন্তু DELETE করতে পারবে না।
+
+4. Roles কী?
+এবার আসি Roles-এর বিষয়ে।
+
+Role হলো একাধিক Privileges-এর একটি Group বা Collection।
+
+ধরো, তোমার প্রতিষ্ঠানে ৫০ জন SQL Developer আছে।
+
+প্রত্যেক Developer-কে যদি আলাদাভাবে নিচের Permission দিতে হয়:
+GRANT CREATE SESSION TO user1;
+GRANT CREATE TABLE TO user1;
+GRANT CREATE VIEW TO user1;
+
+GRANT CREATE SESSION TO user2;
+GRANT CREATE TABLE TO user2;
+GRANT CREATE VIEW TO user2;
+
+
+এভাবে ৫০ জনের জন্য আলাদা আলাদা GRANT করতে হবে।
+
+এটি সময়সাপেক্ষ এবং ম্যানেজ করা কঠিন।
+
+এই সমস্যা সমাধানের জন্য Oracle-এ Role ব্যবহার করা হয়।
+
+তুমি একটি Role তৈরি করবে এবং সেই Role-এর মধ্যে প্রয়োজনীয় Privileges রাখবে।
+Role-এর মাধ্যমে Permission Management
+DEVELOPER_ROLE
+
+একটি Role
+
+CREATE SESSION
+
+
+CREATE TABLE
+
+
+CREATE VIEW
+
+
+
+Role Assign করা হচ্ছে
+
+RAHIM
+
+
+KARIM
+
+
+JAMAL
+
+
+
+একটি Role দিয়ে তিনজন User-কে একই Permission দেওয়া হলো।
+
+5. কীভাবে Role তৈরি করবে?
+প্রথমে একটি Role তৈরি করো:
+CREATE ROLE developer_role;
+
+
+এখন Role-কে Privileges দাও:
+GRANT CREATE SESSION TO developer_role;
+
+GRANT CREATE TABLE TO developer_role;
+
+GRANT CREATE VIEW TO developer_role;
+
+
+এখন তিনজন User তৈরি করো:
+CREATE USER rahim IDENTIFIED BY rahim123;
+
+CREATE USER karim IDENTIFIED BY karim123;
+
+CREATE USER jamal IDENTIFIED BY jamal123;
+
+
+এখন তাদের প্রত্যেককে Role Assign করো:
+GRANT developer_role TO rahim;
+
+GRANT developer_role TO karim;
+
+GRANT developer_role TO jamal;
+
+
+ব্যস!
+
+এখন তিনজনই DEVELOPER_ROLE-এর মাধ্যমে একই System Privileges পাবে।
+
+এটাই Role ব্যবহারের সবচেয়ে বড় সুবিধা।
+
+6. Oracle-এ Built-in Roles কী কী?
+Oracle Database-এ আগে থেকেই কিছু Predefined বা Built-in Roles থাকে।
+
+গুরুত্বপূর্ণ কয়েকটি:
+Role	কাজ
+CONNECT	Login করার জন্য প্রয়োজনীয় Permission
+RESOURCE	কিছু Development Privileges
+DBA	ব্যাপক Database Administration Privileges
+SELECT_CATALOG_ROLE	Data Dictionary-এর অনেক View পড়ার অনুমতি
+EXECUTE_CATALOG_ROLE	অনেক Data Dictionary Package Execute করার অনুমতি
+
+গুরুত্বপূর্ণ: নতুন Oracle Database Version-এ CONNECT এবং RESOURCE-এর Privileges আগের মতো নয়। তাই এগুলোকে Full Developer Permission হিসেবে ধরে নেওয়া যাবে না।
+
+বিশেষ করে DBA Role খুব শক্তিশালী। সাধারণ Developer-কে DBA Role দেওয়া উচিত নয়।
+7. Role এবং Privilege-এর মধ্যে পার্থক্য
+বিষয়	Privilege	Role
+অর্থ	একটি Permission	Permission-এর Group
+কাজ	নির্দিষ্ট কাজ করার অনুমতি	একাধিক Permission একসঙ্গে দেওয়া
+তৈরি	Oracle-এর predefined System Privilege অথবা Object Privilege	CREATE ROLE দিয়ে তৈরি
+Assign	GRANT দিয়ে User-কে দেওয়া	GRANT দিয়ে User-কে দেওয়া
+উদাহরণ	CREATE TABLE	DEVELOPER_ROLE
+
+সহজভাবে মনে রাখবে:
+- Privilege = Permission
+- Role = Permission-এর Group
+- User = Permission ব্যবহারকারী
+
+8. DBA হিসেবে কীভাবে Roles এবং Privileges Check করবে?
+এবার কিছু গুরুত্বপূর্ণ DBA Query শিখে রাখো।
+
+১. Database-এর সব User দেখতে:
+SELECT username, account_status
+FROM dba_users
+ORDER BY username;
+
+
+২. Database-এর সব Role দেখতে:
+SELECT role
+FROM dba_roles
+ORDER BY role;
+
+
+৩. কোন Role-এ কী কী Privileges দেওয়া আছে:
+SELECT *
+FROM role_sys_privs
+WHERE role = 'DEVELOPER_ROLE';
+
+
+৪. কোন User-কে কোন Role দেওয়া হয়েছে:
+SELECT *
+FROM dba_role_privs
+WHERE grantee = 'RAHIM';
+
+
+৫. কোন User-কে কোন System Privilege দেওয়া হয়েছে:
+SELECT *
+FROM dba_sys_privs
+WHERE grantee = 'RAHIM';
+
+
+৬. কোন User কোন Table-এর উপর কী Privilege পেয়েছে:
+SELECT *
+FROM dba_tab_privs
+WHERE grantee = 'KARIM';
+
+
+৭. নিজের Current Session-এ Active Role দেখতে:
+SELECT * FROM session_roles;
+
+
+৮. নিজের Current Session-এ Active System Privileges দেখতে:
+SELECT * FROM session_privs;
+
+
+
+9. REVOKE কী?
+REVOKE মানে হলো আগে দেওয়া Permission প্রত্যাহার করা।
+
+ধরো, Karim-কে তুমি Table-এর SELECT Permission দিয়েছিলে।
+GRANT SELECT ON employees TO karim;
+
+
+এখন তুমি চাও Karim আর Data দেখতে পারবে না।
+
+তাহলে:
+REVOKE SELECT ON employees FROM karim;
+
+
+একইভাবে Role প্রত্যাহার করতে:
+REVOKE developer_role FROM karim;
+
+
+এখন Karim আর ওই Role-এর মাধ্যমে Privileges পাবে না।
+
+আর Role-এর ভেতর থেকে কোনো Privilege সরাতে:
+REVOKE CREATE TABLE FROM developer_role;
+
+
+এখন ওই Role-এর মাধ্যমে Table তৈরি করার Permission থাকবে না।
+
+10. DBA হিসেবে একটি Real-Life Example
+মনে করো, একটি কোম্পানিতে তিনটি Department আছে:
+1. DBA Department
+High Privileges
+- Database Administration
+- User Management
+- Tablespace Management
+- Backup and Recovery
+
+
+2. Developer Department
+Development Privileges
+- Create Table
+- Create View
+- Insert / Update / Delete
+- Execute Procedure
+
+
+3. Report Department
+Read Only
+- SELECT Data
+- Read Views
+- Execute Approved Reports
+
+
+একজন DBA হিসেবে তুমি তিনটি Role তৈরি করতে পারো:
+CREATE ROLE dba_custom_role;
+
+CREATE ROLE developer_role;
+
+CREATE ROLE report_role;
+
+
+এরপর প্রত্যেক Role-এ প্রয়োজনীয় Privileges Assign করবে এবং User-দের Role Assign করবে।
+
+এভাবে পুরো Database-এর Access Control কেন্দ্রীয়ভাবে পরিচালনা করা যায়।
+
+একটি গুরুত্বপূর্ণ DBA বিষয়: Role দিয়ে পাওয়া Privileges সাধারণ SQL Session-এ কাজ করে, কিন্তু Stored Procedure-এর Definer's Rights-এর ভিতরে Role-এর মাধ্যমে পাওয়া Privileges সাধারণত ব্যবহার করা যায় না। সেখানে প্রয়োজনীয় Privilege সরাসরি Procedure Owner-কে দিতে হয়।
+
+11. Practical Lab: এখন নিজে পরীক্ষা করো
+তুমি যেহেতু Oracle Database 26ai নিয়ে Practice করছ, তাই নিচের Exercise-টি তোমার FREEPDB1-এ করতে পারো।
+
+SYS অথবা উপযুক্ত DBA Privilege থাকা User দিয়ে শুরু করবে।

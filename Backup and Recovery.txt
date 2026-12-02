@@ -1,0 +1,622 @@
+Oracle Database Backup & Recovery — সম্পূর্ণ Practical Guide
+Oracle DBA হিসেবে Backup & Recovery খুবই গুরুত্বপূর্ণ একটি বিষয়। একটি Database তৈরি করা, User তৈরি করা, Tablespace তৈরি করা, SQL Query লেখা—এগুলো শেখার পাশাপাশি Database-এর Data কীভাবে নিরাপদে রাখতে হয় এবং হারিয়ে গেলে কীভাবে ফিরিয়ে আনতে হয়, সেটিও জানতে হবে।
+
+তোমার Oracle Linux 8 VirtualBox Lab-এ Oracle AI Database 26ai FREE ব্যবহার করে আমরা এই বিষয়গুলো শিখব।
+
+এই গাইডে থাকবে:
+1. Backup ও Recovery কী এবং কেন প্রয়োজন?
+2. Oracle Database-এর Backup কীভাবে কাজ করে?
+3. RMAN কী এবং কীভাবে ব্যবহার করতে হয়?
+4. Full Backup, Incremental Backup ও Archivelog Backup
+5. Backup Verify করা
+6. Database Restore ও Recovery
+7. Practical DBA Commands এবং SQL Queries
+8. নিজের Lab-এ নিরাপদে Practice করার নিয়ম
+
+1. Backup & Recovery কী?
+Backup কী?
+Backup হলো Database-এর Data, Control File, Data File, Archive Log ইত্যাদির একটি নিরাপদ কপি তৈরি করে রাখা।
+
+ধরো, তোমার Database-এ একটি Table আছে:
+SELECT * FROM EMPLOYEES;
+
+
+এখানে ১০,০০০ জন Employee-এর Data আছে। হঠাৎ Server নষ্ট হয়ে গেল অথবা Data File Corrupt হয়ে গেল।
+
+যদি আগে Backup নেওয়া থাকে, তাহলে সেই Backup ব্যবহার করে Database-এর Data পুনরুদ্ধার করা সম্ভব।
+
+Backup-এর মূল উদ্দেশ্য হলো Data Loss থেকে Database-কে রক্ষা করা।
+Recovery কী?
+Recovery হলো Database-এর Backup এবং প্রয়োজনীয় Redo/Archive Log ব্যবহার করে Database-কে আগের একটি নির্দিষ্ট অবস্থায় ফিরিয়ে আনা অথবা আবার ব্যবহারযোগ্য অবস্থায় নিয়ে আসা।
+
+উদাহরণ:
+- সকাল ১০টায় Backup নেওয়া হয়েছে।
+- দুপুর ১২টায় ভুল করে একটি Table Drop করা হয়েছে।
+- দুপুর ১টায় বিষয়টি বুঝতে পেরেছ।
+Backup এবং প্রয়োজনীয় Archive Log থাকলে Database-কে দুপুর ১২টার আগের অবস্থায় ফিরিয়ে আনার চেষ্টা করা যায়।
+
+এটিকে Point-in-Time Recovery (PITR) বলা হয়।
+
+2. Backup & Recovery কীভাবে কাজ করে?
+Oracle Backup & Recovery Process
+Oracle Database
+
+Data Files · Control File · Redo Logs
+
+
+RMAN Backup
+
+Database Backup + Control File + প্রয়োজনীয় Logs
+
+
+Backup Storage
+
+অন্য Disk / Backup Server / নিরাপদ Storage
+
+
+Restore + Recovery
+
+Backup ফিরিয়ে আনা এবং Redo/Archive Log Apply করা
+
+
+Oracle Database-এর Data File-এ Data সংরক্ষিত থাকে। Database-এ কোনো পরিবর্তন হলে Redo Information তৈরি হয়।
+
+Recovery-এর সময় Oracle প্রয়োজন অনুযায়ী Backup থেকে Data File ফিরিয়ে আনে এবং Redo Information Apply করে Database-কে Consistent অবস্থায় নিয়ে যায়।
+Backup ও Recovery-এর পার্থক্য
+Backup	Recovery
+Data-এর নিরাপদ কপি তৈরি করা	Backup থেকে Data ফিরিয়ে আনা
+Data Loss হওয়ার আগে করা হয়	Data Loss বা Failure-এর পরে করা হয়
+RMAN Backup ব্যবহার করা হয়	RMAN Restore ও Recover ব্যবহার করা হয়
+Data নিরাপদ রাখে	Database পুনরায় চালু করতে সাহায্য করে
+
+
+3. Oracle-এ Backup-এর প্রধান ধরন
+3.1 Physical Backup
+Database-এর Physical Files-এর Backup নেওয়া হয়।
+
+যেমন:
+- Data Files
+- Control Files
+- Archived Redo Logs
+- SPFILE
+Oracle DBA হিসেবে Physical Backup-এর জন্য সবচেয়ে গুরুত্বপূর্ণ Tool হলো RMAN (Recovery Manager)।
+3.2 Logical Backup
+Database-এর Logical Objects যেমন Table, Schema, User, Data ইত্যাদি Export করা হয়।
+
+Oracle-এ এর জন্য Data Pump ব্যবহার করা হয়:
+- expdp — Export
+- impdp — Import
+Logical Backup-এর উদাহরণ:
+expdp system/password@//localhost:1521/FREEPDB1 \
+  schemas=CURRENCY \
+  directory=DATA_PUMP_DIR \
+  dumpfile=currency_backup.dmp \
+  logfile=currency_backup.log
+
+
+এটি CURRENCY Schema-এর Logical Export তৈরি করবে।
+
+মনে রাখবে: Logical Export সম্পূর্ণ Database-এর Physical Backup-এর বিকল্প নয়। Data File বা Control File নষ্ট হলে শুধু Data Pump Export দিয়ে সম্পূর্ণ Database Restore করা যায় না।
+
+4. RMAN কী?
+RMAN-এর পূর্ণরূপ Recovery Manager।
+
+এটি Oracle Database-এর Built-in Backup এবং Recovery Tool।
+
+RMAN দিয়ে তুমি করতে পারবে:
+- Full Database Backup
+- Incremental Backup
+- Archived Log Backup
+- Control File Backup
+- Database Restore
+- Database Recovery
+- Backup Validate
+- Backup Information Check
+RMAN ব্যবহার করতে সাধারণত SQL Developer প্রয়োজন হয় না। Oracle Linux Terminal থেকেই কাজ করা যায়।
+
+5. প্রথমে তোমার Database-এর বর্তমান অবস্থা Check করো
+Oracle Linux VM-এর Terminal খুলে oracle User দিয়ে Login করো।
+Step 1: Database Status Check
+sqlplus / as sysdba
+
+
+SQL*Plus-এ:
+SELECT name, open_mode, log_mode
+FROM v$database;
+
+
+সম্ভাব্য Output:
+NAME	OPEN_MODE	LOG_MODE
+FREE	READ WRITE	NOARCHIVELOG
+
+এখানে LOG_MODE খুব গুরুত্বপূর্ণ।
+- ARCHIVELOG — Database-এর Archived Redo Log সংরক্ষণ করা হয়। Online Backup ও Point-in-Time Recovery-এর জন্য এটি প্রয়োজনীয়।
+- NOARCHIVELOG — Redo Log Archive করা হয় না। সাধারণত Cold Backup-এর মাধ্যমে Recovery করতে হয়।
+তোমার Database কোন Mode-এ আছে, সেটি আগে দেখে নাও।
+Step 2: Database-এর Data File কোথায় আছে?
+SELECT file_name, tablespace_name, bytes/1024/1024 AS size_mb
+FROM dba_data_files
+ORDER BY tablespace_name;
+
+
+Control File:
+SHOW PARAMETER control_files;
+
+
+SPFILE:
+SHOW PARAMETER spfile;
+
+
+Archive Log Destination:
+SHOW PARAMETER db_recovery_file_dest;
+
+
+এগুলো দেখে বুঝতে পারবে Database-এর গুরুত্বপূর্ণ Files কোথায় রয়েছে।
+
+6. RMAN দিয়ে Backup নেওয়া
+Step 1: Backup Directory তৈরি করো
+Linux Terminal-এ SQL*Plus থেকে বের হয়ে আসো:
+EXIT;
+
+
+তারপর:
+mkdir -p /opt/oracle/backup
+
+
+Directory-টির Owner ঠিক করো:
+chown oracle:oinstall /opt/oracle/backup
+
+
+Permission দাও:
+chmod 750 /opt/oracle/backup
+
+
+Check:
+ls -ld /opt/oracle/backup
+
+
+এখন RMAN Backup রাখার জন্য একটি Directory তৈরি হয়েছে।
+এই Directory তোমার VirtualBox VM-এর Disk-এ রয়েছে। VM-এর Disk নষ্ট হলে Backup-টিও হারাতে পারে। গুরুত্বপূর্ণ Backup পরে VM-এর বাইরে অন্য Disk বা Storage-এ Copy করবে।
+
+Step 2: RMAN Open করো
+rman target /
+
+
+Output-এ দেখবে:
+connected to target database: FREE
+
+
+এখানে target / হলো OS Authentication ব্যবহার করে Target Database-এ Connect করা।
+Step 3: Control File Autobackup Configure করো
+RMAN Prompt-এ:
+CONFIGURE CONTROLFILE AUTOBACKUP ON;
+
+
+Control File-এ Database-এর Structure এবং Backup Recovery-এর জন্য প্রয়োজনীয় Information থাকে।
+
+Autobackup চালু থাকলে RMAN Backup-এর শেষে Control File এবং SPFILE-এর Autobackup তৈরি করতে পারে।
+Step 4: Full Database Backup
+যদি Database ARCHIVELOG Mode-এ থাকে, তাহলে:
+BACKUP DATABASE PLUS ARCHIVELOG;
+
+
+এটি Database-এর Data Files এবং প্রয়োজনীয় Archived Redo Logs Backup করবে।
+
+Backup-এ Control File Autobackup-ও তৈরি হবে, যদি আগের Configuration চালু থাকে।
+Backup-এর নাম ও Location নির্দিষ্ট করে
+BACKUP DATABASE
+  FORMAT '/opt/oracle/backup/FULL_%U.bkp';
+
+
+এটি Database-এর Full Backup তৈরি করবে।
+
+তবে এটি একা Archived Logs Backup করবে না। Point-in-Time Recovery-এর জন্য প্রয়োজনীয় Archived Logs আলাদাভাবে Backup করতে হবে।
+Backup-এর পরে RMAN থেকে বের হও
+EXIT;
+
+
+Linux-এ Backup Files দেখো:
+ls -lh /opt/oracle/backup
+
+
+
+7. NOARCHIVELOG Mode হলে কী করবে?
+যদি তোমার Database NOARCHIVELOG Mode-এ থাকে, তাহলে সাধারণ Online Full Backup-এর পরিবর্তে Cold Backup নিতে পারো।
+
+Cold Backup নেওয়ার সময় Database বন্ধ রাখতে হয়।
+Step 1: Database Shutdown
+sqlplus / as sysdba
+
+
+SHUTDOWN IMMEDIATE;
+
+
+Step 2: Database Mount করো
+STARTUP MOUNT;
+
+
+Database এখন Mounted, কিন্তু Open নয়।
+Step 3: RMAN Backup নাও
+EXIT;
+
+
+তারপর:
+rman target /
+
+
+BACKUP DATABASE;
+
+
+Step 4: Database Open করো
+EXIT;
+
+
+sqlplus / as sysdba
+
+
+ALTER DATABASE OPEN;
+
+
+এভাবে Database বন্ধ রেখে Full Backup নেওয়া হয়।
+
+গুরুত্বপূর্ণ: Cold Backup-এর সময় Database বন্ধ থাকায় Application বা User-রা Database ব্যবহার করতে পারবে না।
+
+8. ARCHIVELOG Mode চালু করা
+Production DBA হিসেবে সাধারণত ARCHIVELOG Mode ব্যবহার করা হয়, কারণ এটি Database-কে Backup-এর পরবর্তী পরিবর্তনগুলো থেকেও Recover করতে সাহায্য করে।
+
+তোমার Lab-এ এটি Enable করার আগে Archive Log রাখার পর্যাপ্ত Disk Space আছে কি না, সেটি Check করো।
+Step 1: SQL*Plus-এ Connect করো
+sqlplus / as sysdba
+
+
+Step 2: Database Shutdown করো
+SHUTDOWN IMMEDIATE;
+
+
+Step 3: Database Mount করো
+STARTUP MOUNT;
+
+
+Step 4: ARCHIVELOG Mode চালু করো
+ALTER DATABASE ARCHIVELOG;
+
+
+Step 5: Database Open করো
+ALTER DATABASE OPEN;
+
+
+Step 6: Verify করো
+SELECT log_mode FROM v$database;
+
+
+Output:
+ARCHIVELOG
+
+
+এখন Database ARCHIVELOG Mode-এ রয়েছে।
+
+সতর্কতা: ARCHIVELOG Mode পরিবর্তন করার আগে একটি Valid Backup নেওয়া ভালো। তোমার Lab-এর বর্তমান Backup আছে কি না নিশ্চিত না হয়ে Mode পরিবর্তন করো না।
+
+9. Incremental Backup কী?
+ধরো, তোমার Database-এর Size 20 GB।
+
+প্রতিদিন পুরো 20 GB Backup না নিয়ে শুধু পরিবর্তিত Data Backup করলে সময় ও Storage কম লাগে।
+
+এটিই Incremental Backup।
+
+Oracle RMAN-এ প্রধানত দুই ধরনের Incremental Backup রয়েছে:
+Type	কাজ
+Level 0	Base Backup; Full Backup-এর মতো Data File Backup করে
+Level 1	Level 0-এর পরে পরিবর্তিত Blocks Backup করে
+
+Level 0 Backup
+BACKUP INCREMENTAL LEVEL 0 DATABASE;
+
+
+Level 1 Differential Backup
+BACKUP INCREMENTAL LEVEL 1 DATABASE;
+
+
+এটি সর্বশেষ Level 0 অথবা Level 1 Backup-এর পর পরিবর্তিত Blocks Backup করে।
+Level 1 Cumulative Backup
+BACKUP INCREMENTAL LEVEL 1 CUMULATIVE DATABASE;
+
+
+এটি সর্বশেষ Level 0 Backup-এর পর পরিবর্তিত Blocks Backup করে।
+উদাহরণ
+- রবিবার: Level 0 Backup
+- সোমবার: Level 1 Backup
+- মঙ্গলবার: Level 1 Backup
+Differential Backup হলে মঙ্গলবারের Backup-এ সোমবারের পরের পরিবর্তন থাকবে।
+
+Cumulative Backup হলে মঙ্গলবারের Backup-এ রবিবারের Level 0-এর পর থেকে সব পরিবর্তন থাকবে।
+
+10. Archived Log Backup
+ARCHIVELOG Mode-এ Database-এর Redo Log Archive করা হয়।
+
+Archived Log-এ Database-এর পরিবর্তনের Information থাকে। Database Backup-এর পরে হওয়া পরিবর্তন Recover করতে এগুলো প্রয়োজন হতে পারে।
+Archived Logs Backup
+BACKUP ARCHIVELOG ALL;
+
+
+Backup-এর পরে Archive Logs Delete করা
+BACKUP ARCHIVELOG ALL DELETE INPUT;
+
+
+এখানে RMAN Backup করা Archived Logs-এর Input Copies Delete করতে পারে।
+
+Beginner হিসেবে DELETE INPUT ব্যবহার না করাই ভালো। প্রথমে Backup এবং Recovery Process ভালোভাবে বুঝে নাও।
+Archived Log Status Check
+SELECT
+    sequence#,
+    first_time,
+    next_time,
+    archived,
+    status
+FROM v$archived_log
+ORDER BY sequence#;
+
+
+Archive Log Destination Check
+ARCHIVE LOG LIST;
+
+
+এটি SQL*Plus Command।
+
+11. Backup Verify করা
+Backup নেওয়া মানেই Backup ঠিক আছে—এমন নয়।
+
+Backup Verify করা DBA-এর একটি গুরুত্বপূর্ণ দায়িত্ব।
+Step 1: RMAN Backup Information Check
+rman target /
+
+
+LIST BACKUP SUMMARY;
+
+
+এখানে Backup-এর Status, Type এবং Backup Piece Information দেখতে পারবে।
+Step 2: Database Backup Details
+LIST BACKUP OF DATABASE;
+
+
+Step 3: Control File Backup
+LIST BACKUP OF CONTROLFILE;
+
+
+Step 4: Backup Validate
+RESTORE DATABASE VALIDATE;
+
+
+এই Command Backup থেকে Database Restore করার জন্য প্রয়োজনীয় Backup Pieces Read করে Validate করার চেষ্টা করে।
+
+এটি Actual Database Restore করে না।
+Step 5: Archived Log Backup Validate
+RESTORE ARCHIVELOG ALL VALIDATE;
+
+
+এখানে Archived Log Backup-এর Availability এবং Readability Check করা হয়।
+Step 6: RMAN Repository Check
+CROSSCHECK BACKUP;
+
+
+এটি RMAN Repository-তে Record থাকা Backup Files-এর Availability Check করে।
+LIST EXPIRED BACKUP;
+
+
+এখানে Repository-তে Record আছে, কিন্তু Crosscheck-এ পাওয়া যায়নি—এমন Backup দেখাবে।
+
+12. Database Restore ও Recovery
+এখন সবচেয়ে গুরুত্বপূর্ণ অংশ।
+
+ধরো, Database-এর Data File Corrupt হয়েছে অথবা Database-এর Data File হারিয়ে গেছে।
+
+Oracle DBA হিসেবে তোমাকে প্রথমে বুঝতে হবে—কী ধরনের Failure হয়েছে।
+Failure	সাধারণ Recovery পদ্ধতি
+একটি Data File হারিয়েছে	সেই Data File Restore ও Recover
+Control File হারিয়েছে	Control File Restore এবং প্রয়োজনীয় Recovery
+সম্পূর্ণ Database হারিয়েছে	Database Restore এবং Recovery
+ভুল করে Table Drop হয়েছে	Flashback বা Point-in-Time Recovery
+Server সম্পূর্ণ নষ্ট হয়েছে	নতুন Server-এ Database Restore ও Recovery
+
+সব Recovery-এর Command একই নয়।
+
+13. Practical Recovery Example: একটি Data File Restore
+ধরো, তোমার Database-এর একটি Data File নষ্ট হয়ে গেছে।
+
+প্রথমে Data File-এর নাম Check করো:
+SELECT
+    file_id,
+    file_name,
+    tablespace_name
+FROM dba_data_files
+ORDER BY file_id;
+
+
+ধরো, Data File-এর নাম:
+/opt/oracle/oradata/FREE/users01.dbf
+
+
+এই নামটি শুধু উদাহরণ। তোমার Database-এর প্রকৃত File Path ব্যবহার করতে হবে।
+Step 1: Database Mount করো
+যদি Database Open থাকে এবং Data File Offline করা সম্ভব হয়, তাহলে নির্দিষ্ট File Offline করে Restore করা যেতে পারে।
+
+সম্পূর্ণ Database Recovery-এর জন্য:
+SHUTDOWN IMMEDIATE;
+STARTUP MOUNT;
+
+
+Step 2: RMAN-এ Connect করো
+rman target /
+
+
+Step 3: Data File Restore করো
+RESTORE DATAFILE 7;
+
+
+এখানে 7 হলো Data File-এর File ID। তোমার Database-এ প্রকৃত File ID ব্যবহার করবে।
+Step 4: Data File Recover করো
+RECOVER DATAFILE 7;
+
+
+Step 5: Database Open করো
+SQL 'ALTER DATABASE OPEN';
+
+
+এই উদাহরণে ধরে নেওয়া হয়েছে, প্রয়োজনীয় Backup এবং Recovery Logs পাওয়া যাচ্ছে।
+
+কোনো Data File Restore করার আগে সেটি সত্যিই হারিয়েছে বা Corrupt হয়েছে কি না যাচাই করবে। ভুল Data File Restore করলে Data Loss হতে পারে।
+
+14. Point-in-Time Recovery (PITR)
+এখন একটি বাস্তব Scenario বুঝি।
+
+ধরো, তোমার Database-এ CURRENCY.RATES নামে একটি Table আছে।
+
+দুপুর ১২টায় ভুল করে Table Drop হয়ে গেছে।
+DROP TABLE currency.rates;
+
+
+তুমি চাও Table Drop হওয়ার আগের অবস্থায় Database-কে ফিরিয়ে আনতে।
+
+এখানে দুটি পদ্ধতি আছে:
+1. Flashback Table — যদি প্রয়োজনীয় Undo Information থাকে এবং Flashback-এর শর্ত পূরণ হয়।
+2. RMAN Point-in-Time Recovery — Backup এবং প্রয়োজনীয় Archived Logs ব্যবহার করে Database-কে আগের সময়ের অবস্থায় ফিরিয়ে আনা।
+Flashback Table-এর উদাহরণ
+যদি Table-এর জন্য Recycle Bin কার্যকর থাকে:
+FLASHBACK TABLE currency.rates
+TO BEFORE DROP;
+
+
+এটি একটি Logical Recovery পদ্ধতি। সব Drop Operation-এর ক্ষেত্রে এটি কাজ করবে না।
+RMAN Point-in-Time Recovery
+RMAN দিয়ে নির্দিষ্ট সময়ের আগের Database State-এ ফিরিয়ে নেওয়ার উদাহরণ:
+RUN {
+    SET UNTIL TIME
+      "TO_DATE('2026-12-02 11:59:00',
+               'YYYY-MM-DD HH24:MI:SS')";
+
+    RESTORE DATABASE;
+    RECOVER DATABASE;
+}
+
+
+এখানে 11:59 AM পর্যন্ত Database Recover করার চেষ্টা করা হচ্ছে।
+
+খুব গুরুত্বপূর্ণ: এই Command-গুলো একটি সম্পূর্ণ Database Point-in-Time Recovery-এর উদাহরণ। এটি তোমার বর্তমান Database-এ সরাসরি Execute করবে না।
+
+সাধারণ RMAN Database PITR-এর ক্ষেত্রে Database-কে MOUNT অবস্থায় রাখতে হয় এবং Recovery শেষে OPEN RESETLOGS করতে হয়। প্রয়োজনীয় Archived Logs ও Backup না থাকলে Recovery সফল হবে না।
+
+PITR করার আগে একটি নিরাপদ Auxiliary/Clone Database-এ Practice করা উচিত। কারণ সম্পূর্ণ Database-কে আগের অবস্থায় ফিরিয়ে নিলে সেই সময়ের পরের পরিবর্তনগুলো হারিয়ে যেতে পারে।
+
+15. Backup Schedule — DBA হিসেবে কীভাবে কাজ করবে?
+একটি সাধারণ Backup Schedule এমন হতে পারে:
+সময়	Backup
+রবিবার	Level 0 Backup
+সোমবার	Level 1 Backup
+মঙ্গলবার	Level 1 Backup
+বুধবার	Level 1 Backup
+বৃহস্পতিবার	Level 1 Backup
+শুক্রবার	Level 1 Backup
+শনিবার	Level 1 Backup
+প্রতিদিন	Archived Log Backup
+
+এটি একটি উদাহরণ মাত্র। Production Database-এর Backup Schedule নির্ধারণ করার আগে RPO, RTO, Database Size, Storage Capacity এবং Business Requirement বুঝতে হয়।
+RPO কী?
+Recovery Point Objective।
+
+কতটুকু Data Loss গ্রহণযোগ্য, সেটি বোঝায়।
+
+উদাহরণ: RPO 15 মিনিট হলে, সর্বোচ্চ 15 মিনিটের Data Loss গ্রহণযোগ্য হতে পারে।
+RTO কী?
+Recovery Time Objective।
+
+Database কত সময়ের মধ্যে আবার চালু করতে হবে, সেটি বোঝায়।
+
+উদাহরণ: RTO 1 ঘণ্টা হলে, Database Failure-এর পর 1 ঘণ্টার মধ্যে Database চালু করার লক্ষ্য থাকবে।
+
+16. DBA হিসেবে প্রয়োজনীয় SQL Queries
+নিচের Queries-গুলো নিয়মিত Practice করবে।
+Database Backup Mode
+SELECT name, open_mode, log_mode
+FROM v$database;
+
+
+Data File Status
+SELECT
+    file_id,
+    file_name,
+    status,
+    online_status
+FROM dba_data_files
+ORDER BY file_id;
+
+
+Control File Location
+SHOW PARAMETER control_files;
+
+
+Archive Log Information
+ARCHIVE LOG LIST;
+
+
+Backup-এর জন্য RMAN Repository
+SQL*Plus-এ:
+SELECT
+    session_key,
+    input_type,
+    status,
+    start_time,
+    end_time
+FROM v$rman_backup_job_details
+ORDER BY start_time DESC;
+
+
+এখানে Backup Job-এর Status এবং Duration দেখতে পারবে।
+Backup Piece Information
+SELECT
+    handle,
+    status,
+    bytes/1024/1024 AS size_mb
+FROM v$backup_piece
+ORDER BY completion_time DESC;
+
+
+
+17. তোমার Oracle Lab-এর জন্য Practical Learning Plan
+এই কাজগুলো ক্রমানুসারে করো।
+Backup & Recovery Practice Checklist
+একটি ধাপ শেষ হলে সেটি চেক করে পরের ধাপে যাবে।
+0 / 9 completed
+
+0%
+
+
+
+[ ] Database-এর LOG_MODE Check করা
+[ ] RMAN Backup Directory তৈরি করা
+[ ] RMAN দিয়ে প্রথম Full Backup নেওয়া
+[ ] LIST BACKUP SUMMARY দিয়ে Backup Check করা
+[ ] RESTORE DATABASE VALIDATE চালানো
+[ ] ARCHIVELOG Mode এবং Archived Log Backup শেখা
+[ ] একটি Test Tablespace ও Table তৈরি করা
+[ ] Test Database-এ Data File Recovery Practice করা
+[ ] Backup VM-এর বাইরে Copy করা
+
+
+18. এখন প্রথমে কোন Command চালাবে?
+তোমার Database-এর বর্তমান Backup Mode না জেনে সরাসরি Backup Command চালানোর চেয়ে আগে এই তিনটি তথ্য জানা প্রয়োজন।
+
+SQL*Plus-এ:
+sqlplus / as sysdba
+
+
+তারপর:
+SELECT name, open_mode, log_mode FROM v$database;
+
+SHOW PARAMETER db_recovery_file_dest;
+
+SHOW PARAMETER control_files;
+
+
+এই তিনটি Command-এর Output আমাকে পাঠাও।
+
+তারপর তোমার Oracle 26ai FREE Database-এর বর্তমান Configuration অনুযায়ী আমি তোমাকে একটি Working RMAN Backup Script, Backup Directory Configuration এবং Restore/Recovery Practice ধাপে ধাপে করিয়ে দেব।

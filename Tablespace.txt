@@ -1,0 +1,240 @@
+1. Tablespace কী এবং কেন ব্যবহার করা হয়?
+সহজ ভাষায়, Tablespace হলো Oracle Database-এর একটি Logical Storage Unit, যেখানে database-এর বিভিন্ন object-এর data সংরক্ষিত হয়।
+
+যেমন:
+- Table
+- Index
+- Materialized View
+- অন্যান্য database segment
+মনে করো, তোমার একটি অফিস আছে। অফিসে বিভিন্ন বিভাগের জন্য আলাদা আলাদা রুম রয়েছে।
+- HR Department → HR Room
+- Accounts Department → Accounts Room
+- IT Department → IT Room
+একইভাবে Oracle Database-এ বিভিন্ন কাজের জন্য আলাদা Tablespace তৈরি করা যায়।
+
+
+
+
+
+
+
+
+slideserve.com
+
+
+Oracle Storage Hierarchy:
+Oracle Database
+    |
+    |---- Tablespace
+              |
+              |---- Datafile
+                        |
+                        |---- Segment
+                                  |
+                                  |---- Extent
+                                            |
+                                            |---- Block
+
+
+এখানে মনে রাখবে:
+Component	কাজ
+Database	সম্পূর্ণ Database
+Tablespace	Logical storage
+Datafile	Physical storage file
+Segment	Table/Index-এর storage
+Extent	ধারাবাহিক কিছু block
+Block	Storage-এর smallest logical unit
+
+2. Oracle-এ Default Tablespace কী কী?
+Oracle Database-এ সাধারণত কয়েকটি গুরুত্বপূর্ণ Tablespace থাকে।
+Tablespace	কাজ
+SYSTEM	Data Dictionary information
+SYSAUX	SYSTEM-এর auxiliary information
+USERS	সাধারণ User-এর data
+TEMP	Temporary operations
+UNDO	Transaction rollback এবং read consistency
+Example_TS	নিজের তৈরি Tablespace
+
+গুরুত্বপূর্ণ: SYSTEM এবং SYSAUX Tablespace-এ সাধারণ User-এর Table তৈরি করা উচিত নয়।
+3. কীভাবে Tablespace Check করবে?
+প্রথমে SYS user দিয়ে Login করো।
+sqlplus / as sysdba
+
+
+তারপর Container check করো:
+SHOW CON_NAME;
+
+
+তোমার Database যদি FREEPDB1 হয়, তাহলে সেখানে যাও:
+ALTER SESSION SET CONTAINER = FREEPDB1;
+
+
+এবার সব Tablespace দেখতে নিচের Query চালাও।
+SELECT
+    TABLESPACE_NAME,
+    STATUS,
+    CONTENTS
+FROM DBA_TABLESPACES
+ORDER BY TABLESPACE_NAME;
+
+
+এখানে দেখতে পাবে:
+- TABLESPACE_NAME = Tablespace-এর নাম
+- STATUS = ONLINE / OFFLINE
+- CONTENTS = PERMANENT / TEMPORARY / UNDO
+4. Tablespace-এর Size কীভাবে Check করবে?
+এটি একজন DBA-এর জন্য খুবই গুরুত্বপূর্ণ Query।
+SELECT
+    TABLESPACE_NAME,
+    ROUND(SUM(BYTES)/1024/1024, 2) AS SIZE_MB
+FROM DBA_DATA_FILES
+GROUP BY TABLESPACE_NAME
+ORDER BY TABLESPACE_NAME;
+
+
+এখানে প্রতিটি Tablespace কত MB জায়গা ব্যবহার করছে তা দেখতে পারবে।
+
+আরও বিস্তারিতভাবে দেখতে:
+SELECT
+    TABLESPACE_NAME,
+    FILE_NAME,
+    ROUND(BYTES/1024/1024, 2) AS SIZE_MB,
+    AUTOEXTENSIBLE
+FROM DBA_DATA_FILES;
+
+
+5. কীভাবে নতুন Tablespace Create করবে?
+এবার Practical কাজ করি।
+
+ধরো, তুমি ZABBAR_TS নামে একটি Tablespace তৈরি করতে চাও।
+
+প্রথমে Datafile কোথায় তৈরি হবে সেটা জানতে হবে।
+SELECT NAME FROM V$DATAFILE;
+
+
+এতে তোমার Oracle Database-এর Datafile location দেখতে পাবে।
+
+তারপর সেই directory ব্যবহার করে Tablespace তৈরি করবে।
+
+উদাহরণ:
+CREATE TABLESPACE ZABBAR_TS
+DATAFILE '/opt/oracle/oradata/FREE/zabbar_ts01.dbf'
+SIZE 100M
+AUTOEXTEND ON
+NEXT 10M
+MAXSIZE 1G;
+
+
+এখানে প্রতিটি অংশ বুঝে রাখো:
+Command	কাজ
+CREATE TABLESPACE	নতুন Tablespace তৈরি
+ZABBAR_TS	Tablespace-এর নাম
+DATAFILE	Physical file location
+SIZE 100M	শুরুতে 100 MB
+AUTOEXTEND ON	প্রয়োজন হলে নিজে বাড়বে
+NEXT 10M	প্রতি ধাপে 10 MB বাড়বে
+MAXSIZE 1G	সর্বোচ্চ 1 GB
+
+DBA Tip
+ AUTOEXTEND ON দিলে Tablespace-এর Datafile প্রয়োজন অনুযায়ী বাড়তে পারবে, তবে MAXSIZE নির্ধারণ করে রাখা ভালো।
+6. Tablespace Create হয়েছে কিনা Check করবে
+SELECT
+    TABLESPACE_NAME,
+    STATUS
+FROM DBA_TABLESPACES
+WHERE TABLESPACE_NAME = 'ZABBAR_TS';
+
+
+Datafile check:
+SELECT
+    FILE_NAME,
+    TABLESPACE_NAME,
+    BYTES/1024/1024 AS SIZE_MB
+FROM DBA_DATA_FILES
+WHERE TABLESPACE_NAME = 'ZABBAR_TS';
+
+
+7. User-কে Tablespace Assign করবে কীভাবে?
+ধরো, তুমি CURRENCY নামে একটি User তৈরি করেছ।
+
+এখন তুমি চাও তার সব নতুন Table ZABBAR_TS Tablespace-এ তৈরি হোক।
+
+প্রথমে:
+ALTER USER CURRENCY
+DEFAULT TABLESPACE ZABBAR_TS;
+
+
+এবার User-এর Tablespace quota দাও:
+ALTER USER CURRENCY
+QUOTA 100M ON ZABBAR_TS;
+
+
+এখন CURRENCY user তার Tablespace-এ সর্বোচ্চ 100 MB storage ব্যবহার করতে পারবে।
+
+Unlimited quota দিতে চাইলে:
+ALTER USER CURRENCY
+QUOTA UNLIMITED ON ZABBAR_TS;
+
+
+Production database-এ প্রয়োজন অনুযায়ী সীমা নির্ধারণ করাই ভালো।
+8. User কোন Tablespace ব্যবহার করছে Check করবে
+SYS user থেকে:
+SELECT
+    USERNAME,
+    DEFAULT_TABLESPACE,
+    TEMPORARY_TABLESPACE
+FROM DBA_USERS
+WHERE USERNAME = 'CURRENCY';
+
+
+User-এর Tablespace quota দেখতে:
+SELECT
+    USERNAME,
+    TABLESPACE_NAME,
+    BYTES/1024/1024 AS USED_MB,
+    MAX_BYTES/1024/1024 AS MAX_MB
+FROM DBA_TS_QUOTAS
+WHERE USERNAME = 'CURRENCY';
+
+
+9. Tablespace-এর Free Space Check করবে
+এটি DBA হিসেবে নিয়মিত Monitoring করতে হবে।
+SELECT
+    TABLESPACE_NAME,
+    ROUND(SUM(BYTES)/1024/1024, 2) AS FREE_MB
+FROM DBA_FREE_SPACE
+GROUP BY TABLESPACE_NAME
+ORDER BY TABLESPACE_NAME;
+
+
+এবার Total, Used এবং Free Space একসঙ্গে দেখতে:
+SELECT
+    A.TABLESPACE_NAME,
+    ROUND(A.TOTAL_MB,2) AS TOTAL_MB,
+    ROUND(A.TOTAL_MB - NVL(B.FREE_MB,0),2) AS USED_MB,
+    ROUND(NVL(B.FREE_MB,0),2) AS FREE_MB
+FROM
+(
+    SELECT TABLESPACE_NAME,
+           SUM(BYTES)/1024/1024 AS TOTAL_MB
+    FROM DBA_DATA_FILES
+    GROUP BY TABLESPACE_NAME
+) A
+LEFT JOIN
+(
+    SELECT TABLESPACE_NAME,
+           SUM(BYTES)/1024/1024 AS FREE_MB
+    FROM DBA_FREE_SPACE
+    GROUP BY TABLESPACE_NAME
+) B
+ON A.TABLESPACE_NAME = B.TABLESPACE_NAME;
+
+
+10. Tablespace Delete করবে কীভাবে?
+যদি কোনো Tablespace আর প্রয়োজন না হয়:
+DROP TABLESPACE ZABBAR_TS;
+
+
+এর মধ্যে থাকা সব Object-সহ Delete করতে চাইলে:
+DROP TABLESPACE ZABBAR_TS
+INCLUDING CONTENTS AND DATAFILES;
